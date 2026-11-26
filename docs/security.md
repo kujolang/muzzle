@@ -4,6 +4,8 @@
 
 Muzzle is a **local workflow runner**. It executes scripts that exist on your filesystem.
 
+The launcher runs the CLI from the installed source tree with isolated Kujo imports. Run `muzzle` from your project to keep project-relative files and workflow module settings. Direct `kujo run muzzle.kujo` development commands are for the trusted Muzzle checkout.
+
 ### What Muzzle Trusts
 
 - Scripts inside `.muzzle/workflows/` — you put them there
@@ -112,7 +114,7 @@ Teams can checksum-pin scripts with `script_sha256`. Whether pinned or unpinned,
 
 Teams can also sign a `muzzle.policy/v1` JSON bundle using `scripts/sign-policy.sh` and pass its bundle, public key, and detached signature to `muzzle run`. A verified bundle authorizes only listed workflows and forces enforce mode. Verification refuses missing or externally symlinked `.muzzle/state` with `POLICY_STATE_UNSAFE` before writing a snapshot or invoking OpenSSL, including during dry runs. Key custody, issuer trust, rotation, and expiry policy belong to the operator.
 
-The script digest covers the selected workflow file, not mutable helper modules, subprocesses, or other files it loads. Pin or otherwise control those dependencies separately when that distinction matters.
+The script digest covers the selected workflow file. Control any mutable helper modules, subprocesses, or other dependencies separately when their integrity matters.
 
 These checks establish integrity and reviewable authorization; they do not isolate a workflow or restrict its operating-system capabilities.
 
@@ -169,6 +171,8 @@ Any git operations are performed by your workflow scripts, not by Muzzle.
 - Isolation from another process running as the same operating-system user
 
 ## Loop state coordination
+
+Muzzle reads manifest and policy bundle JSON from regular files of at most 1 MiB. Session metadata is capped at 64 KiB and each loop state at 8 MiB. A project with multiple active loop files reports `LOOP_STATE_INVALID` and preserves the files.
 
 Loop state is validated before use and replaced atomically, preventing readers from
 seeing a partially written JSON document. Validation requires a valid workflow name,

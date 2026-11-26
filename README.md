@@ -229,7 +229,7 @@ muzzle loop summary       # Full table of all iterations
 
 ## Requirements
 
-- **Kujo language runtime 1.0.0+** — available via `KUJO_BIN` env var or auto-discovered from common paths
+- **Kujo language runtime 1.4.0+ for the current source** — available via `KUJO_BIN` env var or auto-discovered from common paths
 - **Bash 3.2+** — for the launcher wrapper and Bash-runner workflows
 - **Unix tools** — `awk`, `ln`, and `shasum` or `sha256sum`; optional `openssl` for signed policy bundles
 - The built-in example workflows shown here require no external dependencies, API keys, or network access

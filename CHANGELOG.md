@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Isolate CLI imports and require Kujo 1.4.0 for the installed launcher. Preserve the configured module environment for workflow runners.
+- Bound project metadata reads, write loop state atomically beneath the project, and report conflicting active loops without mutating state.
+- Stage installer replacements and preserve the prior launcher and installed files if staging fails.
+
 ## 1.1.3 — 2026-10-21
 
 - Update supported Node.js versions for workflow-runner regression tests and tooling.
