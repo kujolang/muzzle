@@ -1,7 +1,7 @@
 # Muzzle loop state management.
 # Manages stateful multi-step agent loops with JSON persistence.
 
-from src.common import is_trueish, is_falseish, dict_has_key, str_ends_with, ensure_dir, timestamp_iso, path_is_within_muzzle
+from src.common import is_trueish, is_falseish, dict_has_key, str_ends_with, str_starts_with, ensure_dir, read_project_metadata
 
 from src.workflow import validate_workflow_name
 
@@ -73,57 +73,44 @@ func valid_loop_data(loop_data) {
 	return true
 }
 
-# Find the active loop file, or return "" if none.
-export func find_active_loop() {
-	if is_falseish(file_exists(LOOPS_DIR)) {
-		return ""
-	}
-	entries := sort(list_dir(LOOPS_DIR))
-	mut idx := 0
-	while idx < len(entries) {
-		entry_name := to_string(entries[idx])
-		# Only process .json loop files
-		if is_falseish(str_ends_with(entry_name, ".json")) {
-			idx = idx + 1
-			continue
-		}
-		loop_file := LOOPS_DIR + "/" + entry_name
-		if is_falseish(path_is_within_muzzle(loop_file)) {
-			idx = idx + 1
-			continue
-		}
-		mut parsed := null
-		try {
-			raw := read_file(loop_file)
-			parsed = parse_json(raw)
-		} except _err {
-			idx = idx + 1
-			continue
-		}
-		if is_trueish(valid_loop_data(parsed)) {
-			if dict_has_key(parsed, "status") {
-				if to_string(parsed["status"]) == "active" {
-					return loop_file
-				}
+# Read each state once per command. A second active state is invalid because
+# there is no unambiguous target for the next iteration.
+export func inspect_loop_states(include_history) {
+	mut active := ""
+	mut active_data := null
+	mut all_loops := array()
+	if is_trueish(file_exists(LOOPS_DIR)) {
+		for entry_name in sort(list_dir(LOOPS_DIR)) {
+			if is_falseish(str_ends_with(entry_name, ".json")) { continue }
+			loop_file := LOOPS_DIR + "/" + entry_name
+			data := load_loop(loop_file)
+			if data == null || (data["status"] == "active" && active != "") {
+				return {"invalid": loop_file}
 			}
+			if data["status"] == "active" {
+				active = loop_file
+				active_data = data
+			}
+			if include_history { all_loops = push(all_loops, data) }
 		}
-		idx = idx + 1
 	}
-	return ""
+	return {"invalid": "", "active": active, "active_data": active_data, "loops": all_loops}
 }
 
-# Load loop state from file.
-# Returns a dict or null.
+export func find_active_loop() {
+	inspection := inspect_loop_states(false)
+	if inspection["invalid"] != "" { return "" }
+	return inspection["active"]
+}
+
+# Load a single bounded regular state file.
 export func load_loop(loop_file) {
-	if loop_file == "" || is_falseish(file_exists(loop_file)) {
-		return null
-	}
-	if is_falseish(path_is_within_muzzle(loop_file)) {
+	if loop_file == "" || is_falseish(str_starts_with(loop_file, LOOPS_DIR + "/")) {
 		return null
 	}
 	mut parsed := null
 	try {
-		raw := read_file(loop_file)
+		raw := read_project_metadata(loop_file, 8388608)
 		parsed = parse_json(raw)
 	} except _err {
 		return null
@@ -134,46 +121,21 @@ export func load_loop(loop_file) {
 	return parsed
 }
 
-# Find the first unreadable, malformed, or non-object loop state file.
 export func find_invalid_loop_state() {
-	if is_falseish(file_exists(LOOPS_DIR)) {
-		return ""
-	}
-	entries := sort(list_dir(LOOPS_DIR))
-	mut idx := 0
-	while idx < len(entries) {
-		entry_name := to_string(entries[idx])
-		if is_falseish(str_ends_with(entry_name, ".json")) {
-			idx = idx + 1
-			continue
-		}
-		loop_file := LOOPS_DIR + "/" + entry_name
-		if is_falseish(path_is_within_muzzle(loop_file)) {
-			return loop_file
-		}
-		mut parsed := null
-		try {
-			raw := read_file(loop_file)
-			parsed = parse_json(raw)
-		} except _err {
-			return loop_file
-		}
-		if is_falseish(valid_loop_data(parsed)) {
-			return loop_file
-		}
-		idx = idx + 1
-	}
-	return ""
+	return inspect_loop_states(false)["invalid"]
 }
 
 # Save loop state to file.
 export func save_loop(loop_file, loop_data) {
-	if is_trueish(file_exists(loop_file)) && is_falseish(path_is_within_muzzle(loop_file)) {
+	if is_falseish(str_starts_with(loop_file, LOOPS_DIR + "/")) {
 		return false
 	}
-	json_str := to_json(loop_data)
-	write_file_atomic(loop_file, json_str, true)
-	return true
+	try {
+		write_file_atomic_beneath(path_absolute("."), loop_file, to_json(loop_data), true)
+		return true
+	} except _err {
+		return false
+	}
 }
 
 # Create a new loop state.
@@ -189,69 +151,41 @@ export func create_loop(workflow_name, limit, ts_start) {
 	data["started_at"] = ts_start
 	data["entries"] = array()
 
-	save_loop(loop_file, data)
+	if !save_loop(loop_file, data) { return "" }
 	return loop_file
 }
 
-# Advance the loop to the next iteration.
-# Returns updated loop data or null if complete.
-export func advance_loop(loop_file) {
-	loop_data := load_loop(loop_file)
-	if loop_data == null {
-		return null
-	}
-
-	current := to_int(loop_data["current"])
-	limit := to_int(loop_data["limit"])
-	next := current + 1
-
-	if next > limit {
+export func advance_loop_state(loop_file, loop_data) {
+	if !current_iteration_recorded(loop_data) { return null }
+	if loop_data["current"] == loop_data["limit"] {
 		loop_data["status"] = "completed"
-		save_loop(loop_file, loop_data)
-		return null
+	} else {
+		loop_data["current"] = loop_data["current"] + 1
 	}
-
-	loop_data["current"] = next
-	save_loop(loop_file, loop_data)
+	if !save_loop(loop_file, loop_data) { return null }
 	return loop_data
 }
 
-# Record a completed loop iteration.
+# Preserve the legacy module result, which returns null on completion.
+export func advance_loop(loop_file) {
+	data := advance_loop_state(loop_file, load_loop(loop_file))
+	if data == null || data["status"] == "completed" { return null }
+	return data
+}
+
+export func complete_iteration(loop_file, loop_data, note, ts) {
+	if type(note) != "string" || type(ts) != "string" || current_iteration_recorded(loop_data) || loop_data == null {
+		return null
+	}
+
+	entry := {"loop": loop_data["current"], "status": "done", "note": note, "timestamp": ts}
+	loop_data["entries"] = push(loop_data["entries"], entry)
+	if !save_loop(loop_file, loop_data) { return null }
+	return loop_data
+}
+
 export func record_loop_done(loop_file, note, ts) {
-	if type(note) != "string" || type(ts) != "string" {
-		return false
-	}
-	loop_data := load_loop(loop_file)
-	if loop_data == null {
-		return false
-	}
-
-	current := to_int(loop_data["current"])
-	if current < 1 {
-		return false
-	}
-
-	entries := loop_data["entries"]
-	mut existing_idx := 0
-	while existing_idx < len(entries) {
-		existing := entries[existing_idx]
-		if dict_has_key(existing, "loop") && to_int(existing["loop"]) == current {
-			return false
-		}
-		existing_idx = existing_idx + 1
-	}
-
-	mut entry := dict()
-	entry["loop"] = loop_data["current"]
-	entry["status"] = "done"
-	entry["note"] = note
-	entry["timestamp"] = ts
-
-	entries = push(entries, entry)
-	loop_data["entries"] = entries
-
-	save_loop(loop_file, loop_data)
-	return true
+	return complete_iteration(loop_file, load_loop(loop_file), note, ts) != null
 }
 
 # Return true when the current loop iteration has a completion entry.
@@ -263,43 +197,12 @@ export func current_iteration_recorded(loop_data) {
 	if current < 1 {
 		return true
 	}
-	entries := loop_data["entries"]
-	mut idx := 0
-	while idx < len(entries) {
-		entry := entries[idx]
-		if dict_has_key(entry, "loop") && to_int(entry["loop"]) == current {
-			return true
-		}
-		idx = idx + 1
-	}
-	return false
+	# The reader requires entries to be a contiguous prefix of the loop.
+	return len(loop_data["entries"]) == current
 }
 
-# Get all loops, active or completed.
 export func list_all_loops() {
-	mut result := array()
-	if is_falseish(file_exists(LOOPS_DIR)) {
-		return result
-	}
-	entries := sort(list_dir(LOOPS_DIR))
-	mut idx := 0
-	while idx < len(entries) {
-		entry_name := to_string(entries[idx])
-		# Only process .json loop files
-		if is_falseish(str_ends_with(entry_name, ".json")) {
-			idx = idx + 1
-			continue
-		}
-		loop_file := LOOPS_DIR + "/" + entry_name
-		if is_falseish(path_is_within_muzzle(loop_file)) {
-			idx = idx + 1
-			continue
-		}
-		loop_data := load_loop(loop_file)
-		if loop_data != null {
-			result = push(result, loop_data)
-		}
-		idx = idx + 1
-	}
-	return result
+	inspection := inspect_loop_states(true)
+	if inspection["invalid"] != "" { return array() }
+	return inspection["loops"]
 }

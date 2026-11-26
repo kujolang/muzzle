@@ -35,11 +35,18 @@ export func verify_signed_policy_bundle(bundle_path, public_key_path, signature_
 	if is_falseish(path_is_dir(".muzzle/state")) || is_falseish(path_is_within_muzzle(".muzzle/state")) {
 		return deny_result("POLICY_STATE_UNSAFE", "Policy verification requires a safe project-local state directory.", {"path": ".muzzle/state"})
 	}
+	if is_falseish(path_is_file(public_key_path)) || is_falseish(path_is_file(signature_path))
+		|| file_size(public_key_path) > 65536 || file_size(signature_path) > 65536 {
+		return deny_result("POLICY_BUNDLE_READ", "Policy key and signature must be regular files of at most 64 KiB.", dict())
+	}
 	mut bundle_raw := ""
 	try {
-		bundle_raw = read_file(bundle_path)
+		# Policy inputs are explicitly chosen by the caller. Resolve an input
+		# symlink once, then read a bounded regular file from its parent.
+		bundle_absolute := path_absolute(bundle_path)
+		bundle_raw = read_file_beneath("/",substring(bundle_absolute,1,len(bundle_absolute)),1048576)
 	} except _err {
-		return deny_result("POLICY_BUNDLE_READ", "Policy bundle could not be read.", {"bundle": bundle_path})
+		return deny_result("POLICY_BUNDLE_READ", "Policy bundle must be a regular file of at most 1 MiB.", {"bundle": bundle_path})
 	}
 	# Verify an owner-only immutable snapshot, then parse the same in-memory bytes.
 	# This binds authorization to the exact content OpenSSL accepted even if the

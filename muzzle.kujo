@@ -11,12 +11,12 @@ from src.cli import parse_command_args
 from src.common import parse_subcommand, has_flag, flag_value, positional_args
 from src.common import is_trueish, is_falseish, str_starts_with, str_ends_with
 from src.common import dict_has_key, has_muzzle_dir, format_duration_ms, path_is_within_muzzle
-from src.common import timestamp_compact, timestamp_iso, ensure_dir
+from src.common import timestamp_compact, timestamp_iso, ensure_dir, read_project_metadata
 from src.runner import resolve_runner, valid_runner, run_workflow, read_log_tail, runner_label
 from src.workflow import load_manifest, inspect_manifest, first_manifest_issue, verify_manifest_integrity, resolve_workflow_script, resolve_manifest_script, validate_script_path, validate_workflow_name, discover_workflows, get_workflow_info
-from src.report import write_markdown_report, write_json_report, make_paths, json_report_path
+from src.report import write_markdown_report, write_json_report, make_paths
 from src.redact import error_excerpt
-from src.loops import find_active_loop, find_invalid_loop_state, load_loop, create_loop, advance_loop, record_loop_done, current_iteration_recorded, list_all_loops
+from src.loops import inspect_loop_states, create_loop, advance_loop_state, complete_iteration, current_iteration_recorded
 from src.policy import valid_policy_mode, evaluate_safety_policy, validate_manifest_args, display_args, verify_signed_policy_bundle
 from src.doctor import run_doctor
 from src.retention import clean_artifacts
@@ -199,7 +199,7 @@ func update_session_state(workflow_name, finished_at) {
 	mut lock_attempt := 0
 	while lock_attempt < 200 && is_falseish(lock_acquired) {
 		try {
-			write_file_atomic(SESSION_LOCK_FILE, uuid_v4(), false)
+			write_file_atomic_beneath(path_absolute("."), SESSION_LOCK_FILE, uuid_v4(), false)
 			lock_acquired = true
 		} except _err {
 			sleep(5)
@@ -213,7 +213,7 @@ func update_session_state(workflow_name, finished_at) {
 	# Session bookkeeping is best-effort and must never replace the workflow's
 	# real result when local state is malformed or unwritable.
 	try {
-		session_raw := read_file(SESSION_FILE)
+		session_raw := read_project_metadata(SESSION_FILE,65536)
 		session := parse_json(session_raw)
 		if type(session) == "dict" {
 			total_runs := 0
@@ -225,7 +225,7 @@ func update_session_state(workflow_name, finished_at) {
 			session["last_workflow"] = workflow_name
 			session["last_run_at"] = finished_at
 			session["total_runs"] = total_runs
-			write_file_atomic(SESSION_FILE, to_json(session), true)
+			write_file_atomic_beneath(path_absolute("."), SESSION_FILE, to_json(session), true)
 		}
 	} except _err {}
 
@@ -765,7 +765,7 @@ func cmd_run(argv) {
 	} except err {
 		raw_output = to_string(err)
 		exit_code = 1
-		write_file(log_path, raw_output)
+		io_write_private_file(log_path, raw_output, 384)
 	}
 	if timed_out {
 		exit_code = 124
@@ -803,18 +803,14 @@ func cmd_run(argv) {
 
 	# Write reports (with redaction)
 	write_markdown_report(workflow_name, status, exit_code, started_at, finished_at, duration_ms, log_path, report_path, summary_line, err_text, timed_out, cancelled, display_truncated)
-	write_json_report(workflow_name, status, exit_code, started_at, finished_at, duration_ms, log_path, report_path, summary_line, err_text, timed_out, cancelled, display_truncated)
+	report_json := write_json_report(workflow_name, status, exit_code, started_at, finished_at, duration_ms, log_path, report_path, summary_line, err_text, timed_out, cancelled, display_truncated)
 
 	# Update session state.
 	update_session_state(workflow_name, finished_at)
 
 	# Output
 	if json_out {
-		# Print JSON report to stdout
-		json_path := json_report_path(report_path)
-		if is_trueish(file_exists(json_path)) {
-			print(read_file(json_path))
-		}
+		print(report_json)
 	} else if verbose {
 		# Verbose: print full output
 		print_lines(array(
@@ -1214,10 +1210,6 @@ func cmd_loop(argv) {
 		fail_command("loop", "LOOP_STATE_UNSAFE", "Muzzle loop state resolves outside .muzzle.", dict(), json_out, 1)
 	}
 	ensure_dir(".muzzle/state/loops")
-	invalid_loop_state := find_invalid_loop_state()
-	if invalid_loop_state != "" {
-		fail_command("loop", "LOOP_STATE_INVALID", "Invalid loop state.", {"path": invalid_loop_state}, json_out, 1)
-	}
 
 	pos_args := positional_args(argv)
 	if len(pos_args) < 1 {
@@ -1225,6 +1217,12 @@ func cmd_loop(argv) {
 	}
 
 	subcmd := to_string(pos_args[0])
+	loop_states := inspect_loop_states(subcmd == "status" || subcmd == "summary")
+	invalid_loop_state := loop_states["invalid"]
+	if invalid_loop_state != "" {
+		fail_command("loop", "LOOP_STATE_INVALID", "Invalid loop state.", {"path": invalid_loop_state}, json_out, 1)
+	}
+
 
 	if subcmd == "start" {
 		# muzzle loop start <workflow> --limit <n>
@@ -1264,9 +1262,9 @@ func cmd_loop(argv) {
 			fail_command("loop", "WORKFLOW_NOT_FOUND", "Workflow '" + wf_name + "' not found.", {"workflow": wf_name}, json_out, 1)
 		}
 		# Check if loop already exists
-		existing := find_active_loop()
+		existing := loop_states["active"]
 		if existing != "" {
-			existing_data := load_loop(existing)
+			existing_data := loop_states["active_data"]
 			if existing_data != null && to_string(existing_data["workflow"]) == wf_name {
 				if json_out {
 					print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "start", "workflow": wf_name, "status": existing_data["status"], "current": existing_data["current"], "limit": existing_data["limit"], "state_path": existing})
@@ -1282,7 +1280,9 @@ func cmd_loop(argv) {
 		if is_trueish(file_exists(loop_state_path)) && is_falseish(path_is_within_muzzle(loop_state_path)) {
 			fail_command("loop", "LOOP_STATE_UNSAFE", "Loop state resolves outside .muzzle.", {"workflow": wf_name, "path": loop_state_path}, json_out, 1)
 		}
-		create_loop(wf_name, limit, ts)
+		if create_loop(wf_name, limit, ts) == "" {
+			fail_command("loop", "LOOP_RECORD_FAILED", "Could not write loop state.", {"path": loop_state_path}, json_out, 1)
+		}
 		if json_out {
 			print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "start", "workflow": wf_name, "status": "active", "current": 0, "limit": limit, "state_path": loop_state_path})
 			exit(0)
@@ -1295,29 +1295,28 @@ func cmd_loop(argv) {
 		))
 
 	} else if subcmd == "next" {
-		loop_file := find_active_loop()
+		loop_file := loop_states["active"]
 		if loop_file == "" {
 			fail_command("loop", "LOOP_NOT_FOUND", "No active loop found.", dict(), json_out, 1)
 		}
-		existing_data := load_loop(loop_file)
+		existing_data := loop_states["active_data"]
 		if existing_data != null && is_falseish(current_iteration_recorded(existing_data)) {
 			fail_command("loop", "LOOP_ITERATION_OPEN", "Complete the current iteration before advancing.", {"path": loop_file}, json_out, 1)
 		}
-		loop_data := advance_loop(loop_file)
+		loop_data := advance_loop_state(loop_file, existing_data)
 		if loop_data == null {
-			# Loop completed
-			existing := load_loop(loop_file)
-			if existing != null {
-				current := to_int(existing["current"])
-				limit := to_int(existing["limit"])
-				if json_out {
-					print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "next", "workflow": existing["workflow"], "status": "completed", "current": current, "limit": limit})
-				} else {
-					print_lines(array(
-						"Loop '" + to_string(existing["workflow"]) + "' is complete (" + to_string(current) + "/" + to_string(limit) + ").",
-						"Run 'muzzle loop summary' to see all entries."
-					))
-				}
+			fail_command("loop", "LOOP_RECORD_FAILED", "Could not write loop state.", {"path": loop_file}, json_out, 1)
+		}
+		if loop_data["status"] == "completed" {
+			current := to_int(loop_data["current"])
+			limit := to_int(loop_data["limit"])
+			if json_out {
+				print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "next", "workflow": loop_data["workflow"], "status": "completed", "current": current, "limit": limit})
+			} else {
+				print_lines(array(
+					"Loop '" + to_string(loop_data["workflow"]) + "' is complete (" + to_string(current) + "/" + to_string(limit) + ").",
+					"Run 'muzzle loop summary' to see all entries."
+				))
 			}
 			exit(0)
 		}
@@ -1341,20 +1340,16 @@ func cmd_loop(argv) {
 		if type(note) != "string" {
 			fail_command("loop", "OPTION_VALUE_REQUIRED", "--note requires a string value when provided.", {"option": "--note"}, json_out, 2)
 		}
-		loop_file := find_active_loop()
+		loop_file := loop_states["active"]
 		if loop_file == "" {
 			fail_command("loop", "LOOP_NOT_FOUND", "No active loop found.", dict(), json_out, 1)
 		}
 		ts := timestamp_iso()
-		ok := record_loop_done(loop_file, note, ts)
-		if is_falseish(ok) {
+		loop_data := complete_iteration(loop_file, loop_states["active_data"], note, ts)
+		if loop_data == null {
 			fail_command("loop", "LOOP_RECORD_FAILED", "Failed to record loop entry.", {"path": loop_file}, json_out, 1)
 		}
-		loop_data := load_loop(loop_file)
-		current := 0
-		if loop_data != null {
-			current = to_int(loop_data["current"])
-		}
+		current := to_int(loop_data["current"])
 		if json_out {
 			print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "done", "workflow": loop_data["workflow"], "status": loop_data["status"], "current": current, "limit": loop_data["limit"], "note": note})
 			exit(0)
@@ -1369,10 +1364,10 @@ func cmd_loop(argv) {
 		))
 
 	} else if subcmd == "status" {
-		loop_file := find_active_loop()
+		loop_file := loop_states["active"]
 		if loop_file == "" {
 			# Show all loops
-			all_loops := list_all_loops()
+			all_loops := loop_states["loops"]
 			if len(all_loops) == 0 {
 				if is_falseish(json_out) {
 					print("No loops found. Start one with 'muzzle loop start <workflow> --limit <n>'.")
@@ -1390,10 +1385,7 @@ func cmd_loop(argv) {
 			}
 			exit(0)
 		}
-		loop_data := load_loop(loop_file)
-		if loop_data == null {
-			exit(0)
-		}
+		loop_data := loop_states["active_data"]
 		if json_out {
 			print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "status", "loop": loop_data})
 			exit(0)
@@ -1419,7 +1411,7 @@ func cmd_loop(argv) {
 		}
 
 	} else if subcmd == "summary" {
-		all_loops := list_all_loops()
+		all_loops := loop_states["loops"]
 		if len(all_loops) == 0 {
 			if json_out {
 				print_json({"schema_version": "muzzle.loop/v1", "command": "loop", "action": "summary", "loops": all_loops, "count": 0})

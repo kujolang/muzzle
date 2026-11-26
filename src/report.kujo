@@ -93,6 +93,7 @@ export func write_json_report(workflow_name, status, exit_code, started_at, fini
 
 	json_str := to_json(report)
 	write_private_artifact(json_report_path(report_path), json_str)
+	return json_str
 }
 
 # Generate file paths for a workflow run.

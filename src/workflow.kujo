@@ -1,7 +1,7 @@
 # Muzzle workflow discovery and manifest loading.
 # Discovers workflow scripts and their associated manifests.
 
-from src.common import str_ends_with, str_starts_with, is_trueish, is_falseish, dict_has_key, path_is_within_muzzle
+from src.common import str_ends_with, str_starts_with, is_trueish, is_falseish, dict_has_key, path_is_within_muzzle, read_project_metadata
 
 WORKFLOWS_DIR := ".muzzle/workflows"
 MANIFESTS_DIR := ".muzzle/manifests"
@@ -164,9 +164,9 @@ export func inspect_manifest(name) {
 	}
 	mut raw := ""
 	try {
-		raw = read_file(manifest_path)
+		raw = read_project_metadata(manifest_path,1048576)
 	} except _err {
-		return {"status": "unreadable", "manifest": null, "code": "MANIFEST_READ", "message": "manifest could not be read"}
+		return {"status": "unreadable", "manifest": null, "code": "MANIFEST_READ", "message": "manifest must be a regular project-local file of at most 1 MiB"}
 	}
 	mut parsed := null
 	try {

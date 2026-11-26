@@ -49,6 +49,46 @@ class HardeningTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'success')
         self.assertIn('Hello from Muzzle', (self.project / receipt['log_path']).read_text())
 
+    def test_cli_modules_use_install_root_and_workflow_keeps_module_environment(self):
+        project_src = self.project / 'src'
+        project_src.mkdir()
+        (project_src / 'cli.kujo').write_text('export project_fixture := "local module"\n')
+        workflow = self.project / '.muzzle/workflows/module-env.sh'
+        workflow.write_text('printf "%s\\n" "$KUJO_MODULE_PATH" "$KUJO_ISOLATED_IMPORTS"\n')
+        module_path = str(self.project / 'configured-modules')
+        env = dict(os.environ, KUJO_MODULE_PATH=module_path, KUJO_ISOLATED_IMPORTS='0')
+        result = subprocess.run([str(ROOT / 'muzzle'), 'run', 'module-env', '--json'],
+                                cwd=self.project, env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual((self.project / receipt['log_path']).read_text().splitlines(), [module_path, '0'])
+
+    def test_metadata_rejects_nonregular_and_oversized_manifests(self):
+        manifests = self.project / '.muzzle/manifests'
+        marker = manifests / 'hello.json'
+        marker.unlink()
+        os.mkfifo(marker)
+        result = subprocess.run([str(ROOT / 'muzzle'), 'run', 'hello', '--json'], cwd=self.project,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('MANIFEST_READ', result.stdout)
+        marker.unlink()
+        marker.write_text(json.dumps({'name': 'hello', 'script': 'workflows/hello.kujo',
+                                      'summary': 'x' * (1024 * 1024)}))
+        self.assertIn('MANIFEST_READ', self.run_cli('run', 'hello', '--json', code=2))
+
+    def test_ambiguous_active_loops_are_preserved_and_reported(self):
+        self.run_cli('loop', 'start', 'hello', '--json')
+        folder = self.project / '.muzzle/state/loops'
+        first = (folder / 'hello.json').read_bytes()
+        other = json.loads(first)
+        other['workflow'] = 'hello-bash'
+        other_path = folder / 'hello-bash.json'
+        other_path.write_text(json.dumps(other))
+        self.assertIn('LOOP_STATE_INVALID', self.run_cli('loop', 'next', '--json', code=1))
+        self.assertEqual((folder / 'hello.json').read_bytes(), first)
+        self.assertEqual(json.loads(other_path.read_text()), other)
+
     def test_init_ignores_local_state_but_preserves_workflow_tracking(self):
         subprocess.run(['git', 'init', '-q'], cwd=self.project, check=True)
         paths = ['.muzzle/state/loops/hello.json', '.muzzle/state/.policy-verify-fixture.json',

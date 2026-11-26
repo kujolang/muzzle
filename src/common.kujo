@@ -109,6 +109,11 @@ export func path_is_within_muzzle(path) {
 	return is_trueish(starts_with(to_string(path_abs), expected_muzzle + "/"))
 }
 
+# Open metadata beneath the project using a no-follow regular-file descriptor.
+export func read_project_metadata(relative_path,max_bytes) {
+	return read_file_beneath(path_absolute("."),relative_path,max_bytes)
+}
+
 # Check if the current directory has a .muzzle/ directory.
 export func has_muzzle_dir() {
 	return is_trueish(file_exists(".muzzle")) && is_trueish(path_is_dir(".muzzle")) && is_trueish(path_is_within_muzzle(".muzzle"))
