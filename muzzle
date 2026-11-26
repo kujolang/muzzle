@@ -45,12 +45,26 @@ fi
 
 export KUJO_BIN
 
-# The first-party CLI compatibility package is shipped with the sibling Kujo
-# checkout. Keep it configurable for installed runtimes while making the
-# workspace wrapper self-contained.
-if [[ -z "${KUJO_MODULE_PATH:-}" && -d "${SCRIPT_DIR}/../kujo/modules" ]]; then
-	export KUJO_MODULE_PATH="${SCRIPT_DIR}/../kujo/modules"
+# Older runtimes accept unknown run flags as script arguments. Require the
+# first release that implements isolated entry-point imports.
+runtime_version="$("$KUJO_BIN" --version)" || exit 3
+if [[ ! "$runtime_version" =~ ^kujo[[:space:]]+([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(\+[^[:space:]]+)?$ ]] ||
+	(( 10#${BASH_REMATCH[1]} == 0 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} < 4) )); then
+	printf '%s\n' 'Muzzle requires Kujo 1.4.0 or later for isolated imports.' >&2
+	exit 3
 fi
+
+# Keep the caller's module settings for workflow processes only. The CLI
+# resolves solely from the installed entry point, while retaining project cwd.
+export MUZZLE_INTERNAL_LAUNCH=1
+unset MUZZLE_INTERNAL_MODULE_PATH MUZZLE_INTERNAL_ISOLATED_IMPORTS
+if [[ "${KUJO_MODULE_PATH+x}" ]]; then
+	export MUZZLE_INTERNAL_MODULE_PATH="$KUJO_MODULE_PATH"
+fi
+if [[ "${KUJO_ISOLATED_IMPORTS+x}" ]]; then
+	export MUZZLE_INTERNAL_ISOLATED_IMPORTS="$KUJO_ISOLATED_IMPORTS"
+fi
+unset KUJO_MODULE_PATH KUJO_ISOLATED_IMPORTS KUJO_SCRIPT_ARGS KUJO_SCRIPT_ARGS_JSON
 
 if [[ ! -f "$MUZZLE_KUJO" ]]; then
 	echo "Error: muzzle.kujo not found at ${MUZZLE_KUJO}" >&2
@@ -60,7 +74,7 @@ fi
 # Run muzzle.kujo via Kujo runtime. Some debug Kujo builds emit optimizer stats
 # on stderr; keep Muzzle's CLI contract quiet while preserving real diagnostics.
 set +e
-"$KUJO_BIN" run "$MUZZLE_KUJO" -- "$@" 2> >(grep -v '^Compiler optimization:' >&2) &
+"$KUJO_BIN" run "$MUZZLE_KUJO" --isolated-imports -- "$@" 2> >(grep -v '^Compiler optimization:' >&2) &
 kujo_pid=$!
 cleanup_owned_executions() {
 	bash "${SCRIPT_DIR}/src/muzzle_exec.sh" --cleanup-owner "$kujo_pid" >/dev/null 2>&1 || true

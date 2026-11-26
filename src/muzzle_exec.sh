@@ -190,6 +190,19 @@ if [[ "${MUZZLE_TEST_MODE:-}" == "1" && "$after_snapshot_pause_ms" =~ ^[0-9]+$ ]
 	sleep "${sleep_seconds}.$(printf '%03d' "$sleep_millis")"
 fi
 
+# The CLI launcher isolates its imports. Restore the caller's exact module
+# environment for the workflow, including the distinction between unset and empty.
+if [[ "${MUZZLE_INTERNAL_LAUNCH:-}" == 1 ]]; then
+	unset KUJO_MODULE_PATH KUJO_ISOLATED_IMPORTS
+	if [[ "${MUZZLE_INTERNAL_MODULE_PATH+x}" ]]; then
+		export KUJO_MODULE_PATH="$MUZZLE_INTERNAL_MODULE_PATH"
+	fi
+	if [[ "${MUZZLE_INTERNAL_ISOLATED_IMPORTS+x}" ]]; then
+		export KUJO_ISOLATED_IMPORTS="$MUZZLE_INTERNAL_ISOLATED_IMPORTS"
+	fi
+	unset MUZZLE_INTERNAL_LAUNCH MUZZLE_INTERNAL_MODULE_PATH MUZZLE_INTERNAL_ISOLATED_IMPORTS
+fi
+
 # Restore the caller's umask so workflow-created files keep their original
 # semantics; the log was already created privately above.
 umask "$caller_umask"

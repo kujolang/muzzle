@@ -16,16 +16,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Checkout Kujo runtime
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: kujolang/kujo
           path: .ci/kujo
-          ref: b8a44653ad9c225e3d31d96c5c1a0d61f9c8d835
+          ref: 266a8902068a14c3d17f803bef467dc28f1fe162 # Kujo v1.4.0
+          persist-credentials: false
       - name: Build Kujo runtime
-        run: cargo build --release --manifest-path .ci/kujo/Cargo.toml
+        run: cargo build --release --locked --manifest-path .ci/kujo/Cargo.toml
       - name: Run quality gate
         env:
           KUJO_BIN: ${{ github.workspace }}/.ci/kujo/target/release/kujo
-          KUJO_MODULE_PATH: ${{ github.workspace }}/.ci/kujo/modules
         run: make quality
