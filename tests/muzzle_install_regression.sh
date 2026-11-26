@@ -4,9 +4,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 install_root="$(mktemp -d /tmp/muzzle_install_regression.XXXXXX)"
 symlink_root="$(mktemp -d /tmp/muzzle_install_symlink.XXXXXX)"
+broken_source="$(mktemp -d /tmp/muzzle_install_source.XXXXXX)"
 
 cleanup() {
-	rm -rf "$install_root" "$symlink_root"
+	rm -rf "$install_root" "$symlink_root" "$broken_source"
 }
 trap cleanup EXIT
 
@@ -46,5 +47,32 @@ symlink_code=$?
 set -e
 [[ "$symlink_code" -eq 3 ]] || { echo "Expected installer to reject a symlinked version root." >&2; exit 1; }
 [[ -z "$(find "$symlink_root/outside" -mindepth 1 -print -quit)" ]] || { echo "Expected symlink rejection before external writes." >&2; exit 1; }
+
+mkdir -p "$symlink_root/parent-prefix"
+ln -s "$symlink_root/outside" "$symlink_root/parent-prefix/lib"
+set +e
+bash "$repo_root/scripts/install.sh" --prefix "$symlink_root/parent-prefix" --force >/dev/null 2>&1
+parent_code=$?
+set -e
+[[ "$parent_code" -eq 3 && -z "$(find "$symlink_root/outside" -mindepth 1 -print -quit)" ]] || {
+	echo "Expected installer to refuse symlinked library parents before writing." >&2
+	exit 1
+}
+
+cp -R "$repo_root/muzzle" "$repo_root/muzzle.kujo" "$repo_root/src" "$repo_root/schemas" "$repo_root/scripts" "$broken_source/"
+rm "$broken_source/src/redact_log.awk"
+printf 'custom settings\n' > "$install_root/lib/muzzle/1.1.3/custom.txt"
+previous_link="$(readlink "$install_root/bin/muzzle")"
+previous_entry="$(cksum < "$install_root/lib/muzzle/1.1.3/muzzle")"
+set +e
+bash "$broken_source/scripts/install.sh" --prefix "$install_root" --force >/dev/null 2>&1
+broken_code=$?
+set -e
+[[ "$broken_code" -ne 0 && "$(readlink "$install_root/bin/muzzle")" == "$previous_link" ]] || exit 1
+[[ "$(cksum < "$install_root/lib/muzzle/1.1.3/muzzle")" == "$previous_entry" ]] || exit 1
+[[ -f "$install_root/lib/muzzle/1.1.3/src/redact_log.awk" ]] || exit 1
+[[ -z "$(find "$install_root/lib/muzzle" -maxdepth 1 -name '.install*' -print -quit)" ]] || exit 1
+bash "$repo_root/scripts/install.sh" --prefix "$install_root" --force >/dev/null
+[[ "$(cat "$install_root/lib/muzzle/1.1.3/custom.txt")" == "custom settings" ]] || exit 1
 
 echo "Muzzle install regression checks passed."
