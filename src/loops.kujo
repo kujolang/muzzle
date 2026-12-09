@@ -52,20 +52,15 @@ func valid_loop_data(loop_data) {
 		return false
 	}
 	mut entry_idx := 0
-	while entry_idx < len(loop_data["entries"]) {
+	while entry_idx < entry_count {
 		entry := loop_data["entries"][entry_idx]
 		if type(entry) != "dict" {
 			return false
 		}
-		entry_keys := array("loop", "status", "note", "timestamp")
-		mut field_idx := 0
-		while field_idx < len(entry_keys) {
-			if is_falseish(dict_has_key(entry, entry_keys[field_idx])) {
-				return false
-			}
-			field_idx = field_idx + 1
+		if has_key(entry, "loop") == 0 || has_key(entry, "status") == 0 || has_key(entry, "note") == 0 || has_key(entry, "timestamp") == 0 {
+			return false
 		}
-		if type(entry["loop"]) != "int" || entry["loop"] != entry_idx + 1 || entry["loop"] > loop_data["current"] || entry["status"] != "done" || type(entry["note"]) != "string" || type(entry["timestamp"]) != "string" {
+		if type(entry["loop"]) != "int" || entry["loop"] != entry_idx + 1 || entry["status"] != "done" || type(entry["note"]) != "string" || type(entry["timestamp"]) != "string" {
 			return false
 		}
 		entry_idx = entry_idx + 1
