@@ -83,6 +83,19 @@ export func verify_signed_policy_bundle(bundle_path, public_key_path, signature_
 	return {"allowed": true, "code": "POLICY_SIGNATURE_VERIFIED", "message": "Signed policy bundle verified.", "details": {"bundle": bundle_path}, "approved": approved}
 }
 
+func inspect_policy_git(args, max_bytes) {
+	prefix := ["git", "--no-optional-locks", "--no-pager", "-c", "core.fsmonitor=false"]
+	return spawn_process(concat(prefix, args), {
+		"timeout_ms": 5000,
+		"max_output_bytes": max_bytes,
+		"env": {"LC_ALL": "C", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}
+	})
+}
+
+func policy_git_complete(result) {
+	return result.exitcode == 0 && !result.timed_out && !result.stdout_truncated && !result.stderr_truncated
+}
+
 export func evaluate_safety_policy(manifest, mode, approved) {
 	if mode == "trusted" || manifest == null || is_falseish(dict_has_key(manifest, "safety")) {
 		return allow_result()
@@ -90,15 +103,15 @@ export func evaluate_safety_policy(manifest, mode, approved) {
 
 	safety := manifest["safety"]
 	if is_trueish(dict_has_key(safety, "require_git_repo")) && is_trueish(safety["require_git_repo"]) {
-		git_check := spawn_process(array("git", "rev-parse", "--is-inside-work-tree"), {"timeout_ms": 5000, "max_output_bytes": 4096})
-		if git_check.exitcode != 0 || trim(to_string(git_check.stdout)) != "true" {
+		git_check := inspect_policy_git(["rev-parse", "--is-inside-work-tree"], 4096)
+		if !policy_git_complete(git_check) || trim(to_string(git_check.stdout)) != "true" {
 			return deny_result("POLICY_GIT_REPO_REQUIRED", "Workflow policy requires a Git repository.", {"policy": mode})
 		}
 	}
 
 	if is_trueish(dict_has_key(safety, "allow_dirty_tree")) && is_falseish(safety["allow_dirty_tree"]) {
-		git_status := spawn_process(array("git", "status", "--porcelain"), {"timeout_ms": 5000, "max_output_bytes": 65536})
-		if git_status.exitcode != 0 {
+		git_status := inspect_policy_git(["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], 65536)
+		if !policy_git_complete(git_status) {
 			return deny_result("POLICY_GIT_STATUS_FAILED", "Workflow policy could not inspect Git status.", {"policy": mode})
 		}
 		if trim(to_string(git_status.stdout)) != "" {

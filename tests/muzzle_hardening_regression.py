@@ -275,6 +275,24 @@ class HardeningTests(unittest.TestCase):
                 self.assertTrue((self.project / summary['log_path']).is_file())
                 self.assertTrue((self.project / summary['report_path']).is_file())
 
+    def test_clean_tree_policy_counts_untracked_files(self):
+        def git(*args):
+            subprocess.run(['git', *args], cwd=self.project, check=True, capture_output=True)
+
+        manifest_path = self.project / '.muzzle/manifests/hello-bash.json'
+        manifest = json.loads(manifest_path.read_text())
+        manifest['safety'].update(require_git_repo=True, allow_dirty_tree=False)
+        manifest_path.write_text(json.dumps(manifest))
+        git('init', '-q')
+        git('add', '.')
+        git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Baseline workflow')
+        git('config', 'status.showUntrackedFiles', 'no')
+        self.assertEqual(json.loads(self.run_cli('run', 'hello-bash', '--policy', 'enforce', '--json'))['status'], 'success')
+        (self.project / 'untracked.txt').write_text('ordinary untracked file')
+        denied = json.loads(self.run_cli('run', 'hello-bash', '--policy', 'enforce', '--json', code=3))
+        self.assertEqual(denied['code'], 'POLICY_DIRTY_TREE')
+
     def test_run_option_values_never_activate_flags(self):
         manifest_path = self.project / '.muzzle/manifests/hello-bash.json'
         manifest = json.loads(manifest_path.read_text())

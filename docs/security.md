@@ -182,3 +182,7 @@ loops must include every iteration through the limit. Unreachable states return
 writer per project: serialize `start`, `next`, and `done` in the caller. Atomic file
 replacement does not serialize read/modify/write operations or simultaneous starts.
 Concurrent workflow runs use separate artifacts and are covered by the existing suite. Execution snapshot cleanup also rejects symlinked `.muzzle`, state, or execution-directory ancestors before scanning or deleting anything.
+
+The clean-tree policy includes non-ignored untracked files and submodule
+changes regardless of Git display settings. Policy probes stay local and
+require a complete Git result.
