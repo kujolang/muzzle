@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-22
+
+- Verify workflow and installation tests with Kujo 1.11.0. Require complete Git status for clean-tree checks and reuse validated loop entries.
 
 - Isolate CLI imports and require Kujo 1.4.0 for the installed launcher. Preserve the configured module environment for workflow runners.
 - Bound project metadata reads, write loop state atomically beneath the project, and report conflicting active loops without mutating state.

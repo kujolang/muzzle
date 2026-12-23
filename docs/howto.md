@@ -111,7 +111,7 @@ bash scripts/install.sh --prefix "$HOME/.local"
 source completions/muzzle.bash   # Bash; copy completions/_muzzle into a Zsh fpath for Zsh
 ```
 
-The installer stages runtime files under `lib/muzzle/1.1.3` and publishes `bin/muzzle` after staging succeeds. Use `--dry-run` to preview and `--force` to replace an existing installation.
+The installer stages runtime files under `lib/muzzle/1.2.0` and publishes `bin/muzzle` after staging succeeds. Use `--dry-run` to preview and `--force` to replace an existing installation.
 
 ### How the wrapper works
 
@@ -136,7 +136,7 @@ muzzle --help
 Expected output (version number should match the installed release):
 
 ```
-Muzzle v1.1.3 — Quiet Workflow Runner for AI-Assisted Development
+Muzzle v1.2.0 — Quiet Workflow Runner for AI-Assisted Development
 
 Usage:
   kujo run muzzle.kujo -- <command> [options]
@@ -691,4 +691,4 @@ reported as a failed run; inspect its error excerpt before rerunning.
 
 ---
 
-*Muzzle v1.1.3 — Part of the [Kujo](https://github.com/kujolang/kujo) ecosystem.*
+*Muzzle v1.2.0 — Part of the [Kujo](https://github.com/kujolang/kujo) ecosystem.*
