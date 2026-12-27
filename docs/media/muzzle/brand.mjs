@@ -22,12 +22,9 @@ const mark = await loadImage(Buffer.from(svg.toString().replace(
 )));
 if (mark.width !== 1527 || mark.height !== 1536) throw Error("Invalid Kujo mark");
 
-export function logo(ctx, x, y, height, dark = false) {
+export function logo(ctx, x, y, height) {
   const width = height * mark.width / mark.height;
-  const pad = dark ? height * 0.05 : 0;
   ctx.save();
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(x - pad, y - pad, width + 2 * pad, height + 2 * pad);
   ctx.drawImage(mark, x, y, width, height);
   ctx.restore();
 }

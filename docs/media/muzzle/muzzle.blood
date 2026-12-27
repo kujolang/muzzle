@@ -1,10 +1,10 @@
 /// A field of noisy output locks into a three-line receipt on beat seven.
 namespace bloodshot.muzzle
 
-priv const BG: ui.Color = ui.Color.srgb(12u8, 15u8, 19u8, 1.0)
-priv const HOT: ui.Color = ui.Color.srgb(255u8, 99u8, 72u8, 1.0)
-priv const COOL: ui.Color = ui.Color.srgb(129u8, 255u8, 204u8, 1.0)
-priv const DIM: ui.Color = ui.Color.srgb(54u8, 63u8, 72u8, 1.0)
+priv const BG: ui.Color = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+priv const HOT: ui.Color = ui.Color.srgb(55u8, 55u8, 55u8, 1.0)
+priv const COOL: ui.Color = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(201u8, 201u8, 201u8, 1.0)
 
 priv fn bar(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, color: ui.Color) {
     let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: color })
