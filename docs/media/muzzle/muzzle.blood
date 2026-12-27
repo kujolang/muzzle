@@ -1,0 +1,74 @@
+/// A field of noisy output locks into a three-line receipt on beat seven.
+namespace bloodshot.muzzle
+
+priv const BG: ui.Color = ui.Color.srgb(12u8, 15u8, 19u8, 1.0)
+priv const HOT: ui.Color = ui.Color.srgb(255u8, 99u8, 72u8, 1.0)
+priv const COOL: ui.Color = ui.Color.srgb(129u8, 255u8, 204u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(54u8, 63u8, 72u8, 1.0)
+
+priv fn bar(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, color: ui.Color) {
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: color })
+}
+
+@derive(Copy)
+pub struct Fold { pub left: f32 }
+
+impl bloodshot.Painter for Fold {
+    fn draw(r: Fold, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(BG) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let clock = bloodshot.BeatGrid.new(120.0)
+            let progress = bloodshot.ramp(t, bloodshot.ms(2350), bloodshot.ms(1150))
+            let lock = bloodshot.ramp(t, clock.beat_ns(7), bloodshot.ms(480))
+            let ink = bloodshot.mix_color(HOT, COOL, bloodshot.ramp(t, bloodshot.ms(3350), bloodshot.ms(180)))
+            let scan = bloodshot.ramp(t, 0u64, bloodshot.ms(2660))
+            for i in 0..54 {
+                let n = i.to_f32()
+                let row = (i % 3).to_f32()
+                let depth = (i % 9).to_f32() * 0.18
+                let k = progress * progress * (1.0 - depth * (1.0 - progress))
+                let y = (75.0 + 7.2 * n) * (1.0 - k) + (234.0 + row * 36.0) * k
+                let width = (78.0 + ((i * 37) % 213).to_f32()) * (1.0 - k) + (244.0 - 55.0 * row) * k
+                let x = r.left + 31.0 + (1.0 - k) * ((i * 11) % 28).to_f32()
+                let light = if scan * 54.0 >= n { ink } else { DIM }
+                bar(mut v, "dot$i", r.left, y, 7.0 + k * 5.0, 3.0 + 9.0 * k, light)
+                bar(mut v, "row$i", x, y, width, 3.0 + 9.0 * k, light)
+            }
+            let half = 206.0 - 139.0 * progress * progress
+            for j in 0..2 {
+                let x = if j == 0 { r.left - 20.0 } else { r.left + 358.0 }
+                let y = if j == 0 { 276.0 - half } else { 276.0 + half }
+                bar(mut v, "rail$j", r.left - 20.0, y, 380.0, 1.5, DIM)
+                bar(mut v, "railend$j", x, y - 4.0, 4.0, 8.0, ink)
+            }
+            let size = 1.0 + 34.0 * lock
+            bar(mut v, "stamp", r.left + 315.0 - size * 0.5, 276.0 - size * 0.5, size, size, COOL)
+        }
+    }
+}
+priv fn compression() -> bloodshot.Scene<Fold> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Output")
+    let end = bloodshot.ms(7000)
+    seq.seek(end)
+    let track = audio.sfx.Track.new(end, 48000u32)
+    track.add_anticipation_riser(3.5, 1.15, -24.0)
+    track.add_harmonic_tick(3.5, 590.0, 0.25, -14.0)
+    let path = "target/muzzle.wav"
+    bloodshot.write_wav_i16(path, track.master_clean(-21.5, -2.5))?
+    bloodshot.Scene<Fold> {
+        title: "Muzzle", duration_ns: end, tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(24u32), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: Fold { left: 543.0 }
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(compression()?) } catch {
+            e => { std.sys.Stdio.eprintln(e.detail); 1u8 }
+        }
+    }
+}
