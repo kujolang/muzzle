@@ -1,0 +1,11 @@
+node_modules/
+takes/
+*.wav
+*.png
+frames/
+voice.json
+share/public/Muzzle.mp4
+share/.wrangler/
+share/public/poster.jpg
+share/public/captions.vtt
+picture*.mp4

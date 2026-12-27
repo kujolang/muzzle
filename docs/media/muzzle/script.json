@@ -1,0 +1,59 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "eXpIbVcVbLo8ZJQDlDnl",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": 0,
+  "duck_db": 7,
+  "attack_ms": 180,
+  "release_ms": 350,
+  "cues": [
+    {
+      "start": 0.12,
+      "end": 3.2,
+      "text": "Over half a million tokens of logs."
+    },
+    {
+      "start": 3.4,
+      "end": 6.8,
+      "text": "The summary? Just 181 tokens.",
+      "spoken": "The summary? Just one hundred and eighty-one tokens."
+    },
+    {
+      "start": 7.1,
+      "end": 12.2,
+      "text": "Muzzle keeps the full log on disk and sends back the result."
+    },
+    {
+      "start": 12.45,
+      "end": 17.65,
+      "text": "We ran a fifty-thousand-line benchmark. Here’s what came back."
+    },
+    {
+      "start": 18,
+      "end": 22.65,
+      "text": "Success. Exit code zero. And the path to every line."
+    },
+    {
+      "start": 23,
+      "end": 26.6,
+      "text": "So what happens when a test breaks?"
+    },
+    {
+      "start": 26.9,
+      "end": 31.7,
+      "text": "You see the failure right away. Expected two hundred. Got five hundred."
+    },
+    {
+      "start": 32,
+      "end": 37.6,
+      "text": "Keep the log. Give your agent room to work on the fix."
+    },
+    {
+      "start": 38,
+      "end": 41.4,
+      "text": "Try Muzzle on your next build."
+    }
+  ]
+}

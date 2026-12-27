@@ -1,0 +1,17 @@
+Over half a million tokens of logs.
+
+The summary? Just 181 tokens.
+
+Muzzle keeps the full log on disk and sends back the result.
+
+We ran a fifty-thousand-line benchmark. Here’s what came back.
+
+Success. Exit code zero. And the path to every line.
+
+So what happens when a test breaks?
+
+You see the failure right away. Expected two hundred. Got five hundred.
+
+Keep the log. Give your agent room to work on the fix.
+
+Try Muzzle on your next build.

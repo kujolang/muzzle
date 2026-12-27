@@ -1,0 +1,11 @@
+{
+  "encoding": "o200k_base",
+  "lines": 50000,
+  "rawTokens": 550000,
+  "summaryTokens": 181,
+  "rawBytes": 4000000,
+  "summaryBytes": 531,
+  "firstLine": "benchmark-output-00000001-abcdefghijklmnopqrstuvwxyz-abcdefghijklmnopqrstuvwxyz",
+  "summary": "{\"cancelled\":false,\"command\":\"run\",\"display_truncated\":false,\"duration_ms\":1924,\"error_excerpt\":null,\"exit_code\":0,\"finished_at\":\"2026-12-27T15:38:42Z\",\"log_path\":\".muzzle/logs/benchmark-output-1798385920653-3a671ad53a5d49d1891a3c20d01df8e3.log\",\"report_path\":\".muzzle/reports/benchmark-output-1798385920653-3a671ad53a5d49d1891a3c20d01df8e3.md\",\"schema_version\":\"muzzle.run/v1\",\"started_at\":\"2026-12-27T15:38:40Z\",\"status\":\"success\",\"summary\":\"The workflow completed successfully.\",\"timed_out\":false,\"workflow\":\"benchmark-output\"}\n",
+  "failure": "\nMuzzle: test\nRunner:    bash\n\nStatus:     failed\nExit code:  1\nDuration:   255ms\n\nError excerpt:\nFAIL checkout.test.js\nExpected 200, received 500\n\nReport:     .muzzle/reports/test-1798385922803-8bed65218a64477eb54239156c37bdda.md\nLog:        .muzzle/logs/test-1798385922803-8bed65218a64477eb54239156c37bdda.log\n\n"
+}

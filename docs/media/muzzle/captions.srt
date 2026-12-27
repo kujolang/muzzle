@@ -1,0 +1,40 @@
+1
+00:00:00,120 --> 00:00:02,949
+Over half a million tokens of logs.
+
+2
+00:00:03,400 --> 00:00:06,773
+The summary? Just 181 tokens.
+
+3
+00:00:07,100 --> 00:00:10,713
+Muzzle keeps the full log on
+disk and sends back the result.
+
+4
+00:00:12,450 --> 00:00:16,075
+We ran a fifty-thousand-line benchmark.
+Here’s what came back.
+
+5
+00:00:18,000 --> 00:00:22,621
+Success. Exit code zero.
+And the path to every line.
+
+6
+00:00:23,000 --> 00:00:25,701
+So what happens when a test breaks?
+
+7
+00:00:26,900 --> 00:00:31,665
+You see the failure right away.
+Expected two hundred. Got five hundred.
+
+8
+00:00:32,000 --> 00:00:35,480
+Keep the log.
+Give your agent room to work on the fix.
+
+9
+00:00:38,000 --> 00:00:39,820
+Try Muzzle on your next build.
